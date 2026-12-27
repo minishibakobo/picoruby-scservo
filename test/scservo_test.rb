@@ -1,6 +1,6 @@
 require "test_helper"
 
-class EncodeDecodeWordTest < Test::Unit::TestCase
+class EncodeDecodeWordTest < Picotest::Test
   def setup
     @servo = SCServo.new(FakeUART.new, id: 1)
   end
@@ -18,7 +18,7 @@ class EncodeDecodeWordTest < Test::Unit::TestCase
   end
 end
 
-class WritePosFrameTest < Test::Unit::TestCase
+class WritePosFrameTest < Picotest::Test
   def test_write_pos_emits_goal_position_frame
     uart = FakeUART.new
     servo = SCServo.new(uart, id: 1)
@@ -57,7 +57,7 @@ class NoClearFakeUART < FakeUART
   def clear_rx_buffer; end
 end
 
-class ReadPosErrorTrackingTest < Test::Unit::TestCase
+class ReadPosErrorTrackingTest < Picotest::Test
   def test_last_read_error_is_no_header_on_timeout_with_no_bytes
     uart = NoClearFakeUART.new
     servo = SCServo.new(uart, id: 1)
@@ -96,7 +96,7 @@ class ReadPosErrorTrackingTest < Test::Unit::TestCase
   end
 end
 
-class EnableTorqueFrameTest < Test::Unit::TestCase
+class EnableTorqueFrameTest < Picotest::Test
   def test_enable_torque_emits_torque_register_frame
     uart = FakeUART.new
     servo = SCServo.new(uart, id: 1)
@@ -121,5 +121,51 @@ class EnableTorqueFrameTest < Test::Unit::TestCase
 
     sent = uart.written.bytes
     assert_equal 0x00, sent[6]
+  end
+end
+
+class ReplyTest < Picotest::Test
+  ACK = [0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC]
+  POSITION_300 = [0xFF, 0xFF, 0x01, 0x04, 0x00, 0x01, 0x2C, 0xCD]
+
+  def setup
+    @uart = FakeUART.new
+    @servo = SCServo.new(@uart, id: 1)
+  end
+
+  def test_write_returns_true_on_an_ack
+    @uart.queue_reply(ACK)
+    assert_equal true, @servo.set_mode(:pwm)
+    assert_equal [0xFF, 0xFF, 0x01, 0x04, 0x03, 0x21, 0x01, 0xD5], @uart.written.bytes
+  end
+
+  def test_write_returns_false_on_an_ack_with_a_bad_checksum
+    @uart.queue_reply(ACK[0, 5] + [0x00])
+    assert_equal false, @servo.set_mode(:position)
+  end
+
+  def test_write_returns_false_after_the_read_timeout_without_a_reply
+    started = Machine.uptime_us
+    assert_equal false, @servo.enable_torque
+    assert_equal SCServo::READ_TIMEOUT_MS + 1, (Machine.uptime_us - started) / 1_000
+  end
+
+  def test_read_pos_retries_until_a_good_reply
+    @uart.queue_reply([0x00]).queue_reply(POSITION_300[0, 7] + [0x00]).queue_reply(POSITION_300)
+    assert_equal 300, @servo.read_pos
+    assert_equal 3 * 8, @uart.written.bytesize
+  end
+
+  def test_read_pos_gives_up_after_three_attempts
+    3.times { @uart.queue_reply([0x00]) }
+    @uart.queue_reply(POSITION_300)
+    assert_nil @servo.read_pos
+    assert_equal 3 * 8, @uart.written.bytesize
+  end
+
+  def test_read_pos_rejects_a_reply_from_another_id
+    @uart.queue_reply([0xFF, 0xFF, 0x02, 0x04, 0x00, 0x01, 0x2C, 0xCC])
+    assert_nil @servo.send(:read_pos_once)
+    assert_equal :id_mismatch, @servo.last_read_error
   end
 end

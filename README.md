@@ -5,8 +5,8 @@ Mirrors the [m5stack/StackChan FTServo_Arduino reference](https://github.com/m5s
 
 ## Dependency
 
-Requires [picoruby-uart](https://github.com/picoruby/picoruby-uart).
-`picoruby-uart` ships with R2P2-ESP32 as a PicoRuby built-in — no separate install needed.
+[picoruby-uart](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-uart) and
+[picoruby-machine](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-machine), which are part of PicoRuby.
 
 ## Public API
 
@@ -45,16 +45,26 @@ Note: keyword arguments must be written in full (`time_ms: 500`) — PicoRuby do
 
 ## Installation
 
-In your `build_config/*.rb`:
+In the build config of your R2P2-ESP32 checkout (`components/picoruby-esp32/build_config/`), pinned to a
+commit of this repository:
 
 ```ruby
-conf.gem github: 'bash0C7/picoruby-scservo'
+conf.gem github: 'minishibakobo/picoruby-scservo', checksum_hash: '<commit of minishibakobo/picoruby-scservo>'
 ```
 
 On-device require name (strip the `picoruby-` prefix):
 
 ```ruby
 require 'scservo'
+```
+
+## Development
+
+The repository is a project of [`pico`](https://github.com/minishibakobo/picoruby-selfhost), which needs
+the PicoRuby in `pico.yml`. The tests run on its VM, with a fake UART and a fake clock. They do not check a real servo.
+
+```console
+picorake test   # or rake test
 ```
 
 ## License

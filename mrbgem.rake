@@ -5,5 +5,4 @@ MRuby::Gem::Specification.new('picoruby-scservo') do |spec|
 
   spec.add_dependency 'picoruby-uart'
   spec.add_dependency 'picoruby-machine'
-  spec.add_test_dependency 'picoruby-picotest'
 end
